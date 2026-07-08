@@ -1,0 +1,58 @@
+# ============================================================
+# FoodGorilla — Three-Tier Orchestration
+#   frontend  → Presentation Layer (React/Vite, port 5173)
+#   backend   → Application/Logic Layer (FastAPI, port 8000)
+#   db        → Data Layer (PostgreSQL 16, port 5432)
+#
+# Usage:  docker compose up --build
+# ============================================================
+
+services:
+  frontend:
+    build: ./frontend
+    container_name: foodgorilla-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app          # hot reload during development
+      - /app/node_modules        # keep container's node_modules
+    depends_on:
+      - backend
+
+  backend:
+    build: ./backend
+    container_name: foodgorilla-backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://foodgorilla:foodgorilla@db:5432/foodgorilla
+      CORS_ORIGINS: http://localhost:5173
+    volumes:
+      - ./backend:/app           # hot reload during development
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    container_name: foodgorilla-db
+    environment:
+      POSTGRES_USER: foodgorilla
+      POSTGRES_PASSWORD: foodgorilla   # dev only — override in production
+      POSTGRES_DB: foodgorilla
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Schema blueprint runs automatically on first container start
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U foodgorilla"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
